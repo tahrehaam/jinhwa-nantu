@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7cc25e"/>
+      <stop offset="1" stop-color="#3f7f34"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff6a0" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fff6a0" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="clip"><rect x="64" y="64" width="896" height="896" rx="200"/></clipPath>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="none" stroke="#2c5a24" stroke-width="16"/>
+  <!-- 바닥 무늬 -->
+  <g fill="#6ab04f" opacity="0.6" clip-path="url(#clip)">
+    <rect x="64" y="64" width="224" height="224" rx="0"/>
+    <rect x="512" y="64" width="224" height="224"/>
+    <rect x="288" y="288" width="224" height="224"/>
+    <rect x="736" y="288" width="224" height="224"/>
+    <rect x="64" y="512" width="224" height="224"/>
+    <rect x="512" y="512" width="224" height="224"/>
+    <rect x="288" y="736" width="224" height="224"/>
+    <rect x="736" y="736" width="224" height="224"/>
+  </g>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="none" stroke="#2c5a24" stroke-width="16"/>
+  <!-- 경험치 구슬 -->
+  <g>
+    <circle cx="230" cy="250" r="34" fill="#7ee0ff"/><circle cx="220" cy="240" r="11" fill="#fff" opacity="0.8"/>
+    <circle cx="820" cy="760" r="30" fill="#a8ff7a"/><circle cx="811" cy="751" r="10" fill="#fff" opacity="0.8"/>
+    <circle cx="210" cy="790" r="40" fill="#ffd24a"/><circle cx="198" cy="778" r="13" fill="#fff" opacity="0.8"/>
+    <circle cx="800" cy="215" r="26" fill="#ff6bd5"/><circle cx="792" cy="207" r="8" fill="#fff" opacity="0.8"/>
+  </g>
+  <!-- 드럼통 -->
+  <g transform="translate(770 470)">
+    <ellipse cx="8" cy="14" rx="70" ry="58" fill="#000" opacity="0.22"/>
+    <circle r="64" fill="#b5552f" stroke="#5a2412" stroke-width="9"/>
+    <circle r="46" fill="none" stroke="#7d858f" stroke-width="11"/>
+    <circle cx="-17" cy="-17" r="20" fill="#d9774b"/>
+  </g>
+  <!-- 빛 -->
+  <circle cx="470" cy="560" r="330" fill="url(#glow)"/>
+  <!-- 몽둥이 (몸 뒤) -->
+  <g transform="translate(470 560) rotate(-52)">
+    <line x1="120" y1="0" x2="330" y2="0" stroke="#7a4a22" stroke-width="44" stroke-linecap="round"/>
+    <path d="M 280 -26 L 400 -70 A 72 72 0 0 1 400 70 L 280 26 Z" fill="#8b5a2b" stroke="#3d2410" stroke-width="14" stroke-linejoin="round"/>
+    <circle cx="125" cy="0" r="52" fill="#f0c27a" stroke="#5c3d1a" stroke-width="14"/>
+  </g>
+  <!-- 그림자 -->
+  <ellipse cx="490" cy="640" rx="230" ry="190" fill="#000" opacity="0.22"/>
+  <!-- 반대 손 -->
+  <circle cx="300" cy="680" r="52" fill="#f0c27a" stroke="#5c3d1a" stroke-width="14"/>
+  <!-- 뿔 (뒤쪽) -->
+  <path d="M 300 640 L 205 735 L 330 700 Z" fill="#f3ead3" stroke="#5c3d1a" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M 395 760 L 340 880 L 455 790 Z" fill="#f3ead3" stroke="#5c3d1a" stroke-width="12" stroke-linejoin="round"/>
+  <!-- 몸 -->
+  <circle cx="470" cy="580" r="215" fill="#f0c27a" stroke="#5c3d1a" stroke-width="20"/>
+  <ellipse cx="395" cy="490" rx="85" ry="50" fill="#fff" opacity="0.25" transform="rotate(-28 395 490)"/>
+  <!-- 눈 (오른쪽 위를 봄) -->
+  <g stroke="#5c3d1a" stroke-width="9">
+    <circle cx="470" cy="480" r="52" fill="#fff"/>
+    <circle cx="600" cy="560" r="52" fill="#fff"/>
+  </g>
+  <circle cx="490" cy="465" r="27" fill="#1d1d1d"/>
+  <circle cx="620" cy="545" r="27" fill="#1d1d1d"/>
+  <circle cx="481" cy="456" r="8" fill="#fff"/>
+  <circle cx="611" cy="536" r="8" fill="#fff"/>
+  <!-- 진화 화살표 -->
+  <g transform="translate(250 330)">
+    <path d="M -40 30 L 0 -30 L 40 30 L 15 30 L 15 70 L -15 70 L -15 30 Z" fill="#ffe066" stroke="#8a4b12" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+</svg>
