@@ -56,7 +56,7 @@
   body.touch #pad.on{display:flex}
   .pbtn{width:78px;height:78px;border-radius:50%;border:3px solid rgba(255,255,255,.55);color:#fff;font-weight:900;
     font-size:17px;display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-tap-highlight-color:transparent}
-  #btnAtk{background:rgba(232,80,60,.55)} #btnRun{background:rgba(60,140,232,.5);width:64px;height:64px;font-size:15px;align-self:flex-end}
+  #btnRun{background:rgba(60,140,232,.5)}
   .pbtn.down{filter:brightness(1.4);transform:scale(.94)}
   .tonly{display:none} body.touch .tonly{display:contents} body.touch .monly{display:none}
   @media(max-width:600px){h1{font-size:40px}.panel{padding:20px 16px}input{width:170px;font-size:17px}button{font-size:19px;padding:10px 22px}.help{font-size:13px;gap:3px 10px}}
@@ -78,8 +78,8 @@
       <span class="monly"><b>좌클릭 / Space</b></span><span class="monly">무기 휘두르기 (누르고 있으면 연속)</span>
       <span class="monly"><b>우클릭 / Shift</b></span><span class="monly">달리기 (경험치가 조금씩 줄어요)</span>
       <span class="monly"><b>M</b></span><span class="monly">소리 켜기/끄기</span>
-      <span class="tonly"><b>아무 데나 누르고 끌기</b></span><span class="tonly">끈 방향으로 이동</span>
-      <span class="tonly"><b>공격 버튼</b></span><span class="tonly">무기 휘두르기</span>
+      <span class="tonly"><b>오른쪽 화면 누르고 끌기</b></span><span class="tonly">끈 방향으로 이동</span>
+      <span class="tonly"><b>왼쪽 화면 누르기</b></span><span class="tonly">무기 휘두르기 (누르고 있으면 연속)</span>
       <span class="tonly"><b>달리기 버튼</b></span><span class="tonly">빨리 달리기 (경험치 소모)</span>
     </div>
     <canvas id="forms" width="600" height="216"></canvas>
@@ -88,7 +88,7 @@
 </div>
 
 <div id="roomBar" class="hidden"><span id="roomTxt"></span><button id="copyBtn">초대 링크 복사</button></div>
-<div id="pad"><div class="pbtn" id="btnAtk">공격</div><div class="pbtn" id="btnRun">달리기</div></div>
+<div id="pad"><div class="pbtn" id="btnRun">달리기</div></div>
 
 <div id="dead" class="overlay hidden">
   <div class="panel">
@@ -243,7 +243,7 @@ let player = null, leader = null, state = 'menu', now = 0, uid = 0;
 let cam = { x: WORLD / 2, y: WORLD / 2, z: 0.8 }, shake = 0;
 let evoPopup = null, deathInfo = null, sprintWarn = 0;
 let mode = 'solo';   // solo: 혼자 · host: 방장(게임을 직접 돌림) · guest: 참가자(화면만 받음)
-const input = { mx: W / 2, my: H / 2, attack: false, sprint: false, keyAttack: false, keySprint: false, touchAttack: 0, touchMode: false, touching: false, ox: 0, oy: 0, joyId: null };
+const input = { mx: W / 2, my: H / 2, attack: false, sprint: false, keyAttack: false, keySprint: false, touchAttack: 0, touchMode: false, touching: false, ox: 0, oy: 0, joyId: null, atkTouches: new Set() };
 
 function usedNames() { return new Set(ents.map(e => e.name)); }
 function pickName() {
@@ -537,7 +537,7 @@ function stepEnt(e, dt) {
 
 const JOY_R = 55;   // 조이스틱 반경 (이만큼 끌면 최고 속도)
 function readInput(me) {
-  const attack = input.attack || input.keyAttack || input.touchAttack > 0, sprint = input.sprint || input.keySprint;
+  const attack = input.attack || input.keyAttack || input.touchAttack > 0 || input.atkTouches.size > 0, sprint = input.sprint || input.keySprint;
   if (input.touchMode) {
     const dx = input.mx - input.ox, dy = input.my - input.oy, d = Math.hypot(dx, dy);
     if (!input.touching || d < 8) return { ang: me.ang, thr: 0, attack, sprint };
@@ -1058,6 +1058,14 @@ function drawHUD() {
     txt(`${Math.ceil(left)}`, bxp, buffY + 28, 13, '#ffffff', 'center', 800);
     bxp -= 50;
   }
+  if (input.touchMode && now - player.born < 6) {
+    g.globalAlpha = Math.min(1, (6 - (now - player.born)) / 1.5) * 0.8;
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.setLineDash([8, 8]);
+    g.beginPath(); g.moveTo(W / 2, H * 0.3); g.lineTo(W / 2, H * 0.75); g.stroke(); g.setLineDash([]);
+    txt('누르면 공격', W * 0.25, H * 0.52, 17, '#ffb4a2', 'center', 800);
+    txt('누르고 끌면 이동', W * 0.75, H * 0.52, 17, '#9be3ff', 'center', 800);
+    g.globalAlpha = 1;
+  }
   if (player.shield > 0) txt(`보호막 ${player.shield.toFixed(1)}초 (공격하면 풀려요)`, W / 2, H / 2 + player.r * cam.z + 34, 14, '#9be3ff', 'center', 700);
   // 진화 팝업
   if (evoPopup && evoPopup.item) {
@@ -1181,7 +1189,7 @@ addEventListener('mouseup', e => {
   if (e.button === 2) input.sprint = false;
 });
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('blur', () => { input.attack = input.sprint = input.keyAttack = input.keySprint = false; });
+addEventListener('blur', () => { input.attack = input.sprint = input.keyAttack = input.keySprint = false; input.atkTouches.clear(); });
 $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); e.stopPropagation(); });
 addEventListener('keydown', e => {
   if (e.code === 'Space') { input.keyAttack = true; e.preventDefault(); }
@@ -1193,15 +1201,21 @@ addEventListener('keyup', e => {
   if (e.code === 'Space') input.keyAttack = false;
   if (e.key === 'Shift') input.keySprint = false;
 });
-// 터치: 아무 데나 누른 채로 끌면 그 방향으로 이동 (누른 곳이 조이스틱 중심), 버튼으로 공격/달리기
+// 터치: 오른쪽 화면을 누른 채로 끌면 이동 (누른 곳이 조이스틱 중심), 왼쪽 화면을 누르면 공격, 버튼으로 달리기
 function enableTouch() { if (!input.touchMode) { input.touchMode = true; document.body.classList.add('touch'); } }
 if (matchMedia('(pointer: coarse)').matches) enableTouch();
 function onCanvasTouch(e) {
   enableTouch(); e.preventDefault();
-  if (e.type === 'touchstart' && input.joyId === null) {
-    const t = e.changedTouches[0];
-    input.joyId = t.identifier; input.ox = input.mx = t.clientX; input.oy = input.my = t.clientY;
+  if (e.type === 'touchstart') {
+    for (const t of e.changedTouches) {
+      if (t.clientX < W / 2) {          // 왼쪽 화면: 공격 (누르고 있으면 연속)
+        input.atkTouches.add(t.identifier); input.touchAttack = 0.15;
+      } else if (input.joyId === null) {   // 오른쪽 화면: 누른 곳이 조이스틱 중심
+        input.joyId = t.identifier; input.ox = input.mx = t.clientX; input.oy = input.my = t.clientY;
+      }
+    }
   }
+  if (e.type === 'touchend' || e.type === 'touchcancel') for (const t of e.changedTouches) input.atkTouches.delete(t.identifier);
   let t = null;
   for (const tt of e.targetTouches) if (tt.identifier === input.joyId) t = tt;
   if (t) {
@@ -1229,7 +1243,6 @@ function holdButton(el, key) {
   el.addEventListener('touchstart', on, { passive: false }); el.addEventListener('touchend', off); el.addEventListener('touchcancel', off);
   el.addEventListener('mousedown', on); el.addEventListener('mouseup', off); el.addEventListener('mouseleave', off);
 }
-holdButton($('btnAtk'), 'attack');
 holdButton($('btnRun'), 'sprint');
 
 // ───────────────────────── 같이 하기 (P2P: 방장 브라우저가 게임을 돌림) ─────────────────────────
