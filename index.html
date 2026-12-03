@@ -33,6 +33,7 @@
   button:hover{filter:brightness(1.08)}
   button:active{transform:translateY(3px);box-shadow:0 1px 0 #9a5a00}
   button:disabled{opacity:.5;cursor:default;transform:none}
+  button.small{font-size:15px;padding:9px 14px;background:linear-gradient(#e9f2dc,#b9cf9a);color:#22301c;box-shadow:0 3px 0 #6b8f3e}
   button.alt{background:linear-gradient(#8fdcff,#3c8fe0);color:#06223d;box-shadow:0 4px 0 #1f5a96}
   .row{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:12px}
   #codeIn{width:150px;text-transform:uppercase;letter-spacing:5px;font-weight:800}
@@ -68,7 +69,7 @@
   <div class="panel">
     <h1>진화 난투</h1>
     <div class="sub">휘두르고, 주워 먹고, 진화해서 살아남아라!</div>
-    <div class="row"><input id="nameIn" maxlength="10" placeholder="이름을 입력하세요" autocomplete="off"></div>
+    <div class="row"><input id="nameIn" maxlength="10" placeholder="이름을 입력하세요" autocomplete="off"><button id="rerollBtn" class="small" title="다른 이름 추천">다른 이름</button></div>
     <div class="row"><button id="startBtn">혼자 하기</button><button id="hostBtn" class="alt">방 만들기</button></div>
     <div class="row"><input id="codeIn" maxlength="5" placeholder="방 코드" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="joinBtn" class="alt">참가</button></div>
     <div id="netMsg"></div>
@@ -77,7 +78,7 @@
       <span class="monly"><b>좌클릭 / Space</b></span><span class="monly">무기 휘두르기 (누르고 있으면 연속)</span>
       <span class="monly"><b>우클릭 / Shift</b></span><span class="monly">달리기 (경험치가 조금씩 줄어요)</span>
       <span class="monly"><b>M</b></span><span class="monly">소리 켜기/끄기</span>
-      <span class="tonly"><b>화면 누르기</b></span><span class="tonly">누른 쪽으로 이동</span>
+      <span class="tonly"><b>아무 데나 누르고 끌기</b></span><span class="tonly">끈 방향으로 이동</span>
       <span class="tonly"><b>공격 버튼</b></span><span class="tonly">무기 휘두르기</span>
       <span class="tonly"><b>달리기 버튼</b></span><span class="tonly">빨리 달리기 (경험치 소모)</span>
     </div>
@@ -182,9 +183,9 @@ const STATS = FORMS.map((_, l) => {
 function wLen(e) { const st = STATS[e.lvl]; return st.len * (e.r / st.r) * (e.buffs && e.buffs.whet > 0 ? 1.25 : 1); }
 function lvlOf(xp) { let l = 0; for (let i = 1; i <= MAXL; i++) if (xp >= XP_TABLE[i]) l = i; return l; }
 
-const WORLD = 4000;
-const BOT_COUNT = 22;
-const ORB_TARGET = 650;
+const WORLD = 4800;
+const BOT_COUNT = 26;
+const ORB_TARGET = 900;
 const SW_A = -1.75, SW_B = 1.35, REST = -1.05;   // 무기 각도 (몸 방향 기준)
 const easeSwing = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
@@ -242,7 +243,7 @@ let player = null, leader = null, state = 'menu', now = 0, uid = 0;
 let cam = { x: WORLD / 2, y: WORLD / 2, z: 0.8 }, shake = 0;
 let evoPopup = null, deathInfo = null, sprintWarn = 0;
 let mode = 'solo';   // solo: 혼자 · host: 방장(게임을 직접 돌림) · guest: 참가자(화면만 받음)
-const input = { mx: W / 2, my: H / 2, attack: false, sprint: false, keyAttack: false, keySprint: false, touchAttack: 0, touchMode: false, touching: false };
+const input = { mx: W / 2, my: H / 2, attack: false, sprint: false, keyAttack: false, keySprint: false, touchAttack: 0, touchMode: false, touching: false, ox: 0, oy: 0, joyId: null };
 
 function usedNames() { return new Set(ents.map(e => e.name)); }
 function pickName() {
@@ -534,14 +535,20 @@ function stepEnt(e, dt) {
   } else e.wRel += (REST - e.wRel) * Math.min(1, dt * 8);
 }
 
+const JOY_R = 55;   // 조이스틱 반경 (이만큼 끌면 최고 속도)
 function readInput(me) {
+  const attack = input.attack || input.keyAttack || input.touchAttack > 0, sprint = input.sprint || input.keySprint;
+  if (input.touchMode) {
+    const dx = input.mx - input.ox, dy = input.my - input.oy, d = Math.hypot(dx, dy);
+    if (!input.touching || d < 8) return { ang: me.ang, thr: 0, attack, sprint };
+    return { ang: Math.atan2(dy, dx), thr: clamp(d / JOY_R, 0, 1), attack, sprint };
+  }
   const sx = (me.x - cam.x) * cam.z + W / 2, sy = (me.y - cam.y) * cam.z + H / 2;
   const dx = input.mx - sx, dy = input.my - sy, d = Math.hypot(dx, dy);
   return {
     ang: Math.atan2(dy, dx),
-    thr: (input.touchMode && !input.touching) ? 0 : clamp((d - me.r * cam.z * 0.4) / 110, 0, 1),
-    attack: input.attack || input.keyAttack || input.touchAttack > 0,
-    sprint: input.sprint || input.keySprint,
+    thr: clamp((d - me.r * cam.z * 0.4) / 110, 0, 1),
+    attack, sprint,
   };
 }
 function update(dt) {
@@ -1098,12 +1105,17 @@ function render() {
   g.globalAlpha = 1;
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   drawHUD();
+  if (input.touchMode && input.touching && state === 'play') drawJoystick();
 }
 
 // ───────────────────────── 메뉴 / 화면 전환 ─────────────────────────
 const $ = id => document.getElementById(id);
 const nameIn = $('nameIn');
-nameIn.value = store.get('jn_name', '');
+const NAME_A = ['용감한', '졸린', '배고픈', '번개', '빛나는', '수상한', '꼬마', '엄청난', '신난', '투덜이', '느긋한', '날쌘', '씩씩한', '말랑한', '반짝'];
+const NAME_B = ['감자', '두부', '고양이', '곰돌이', '오리', '펭귄', '호랑이', '만두', '토끼', '다람쥐', '여우', '부엉이', '고구마', '햄스터', '수달'];
+function randomName() { return NAME_A[randi(0, NAME_A.length - 1)] + NAME_B[randi(0, NAME_B.length - 1)]; }
+nameIn.value = store.get('jn_name', '') || randomName();   // 처음 오면 이름을 자동으로 지어 줌 (바꿔도 됨)
+$('rerollBtn').onclick = () => { nameIn.value = randomName(); nameIn.focus(); nameIn.select(); };
 function showBest() {
   const b = JSON.parse(store.get('jn_best', '{"score":0,"lvl":0}'));
   $('best').textContent = b.score ? `최고 기록: ${b.score.toLocaleString()}점 · ${FORMS[b.lvl].name}까지 진화` : '';
@@ -1121,7 +1133,8 @@ function drawFormStrip() {
   });
 }
 function myName() {
-  const raw = (nameIn.value || '').trim(), nm = raw ? cleanName(raw) : '나';
+  const raw = (nameIn.value || '').trim(), nm = raw ? cleanName(raw) : randomName();
+  nameIn.value = nm;
   store.set('jn_name', nm); return nm;
 }
 function startGame() {
@@ -1180,14 +1193,31 @@ addEventListener('keyup', e => {
   if (e.code === 'Space') input.keyAttack = false;
   if (e.key === 'Shift') input.keySprint = false;
 });
-// 터치: 화면을 누른 쪽으로 이동, 왼쪽 아래 버튼으로 공격/달리기
+// 터치: 아무 데나 누른 채로 끌면 그 방향으로 이동 (누른 곳이 조이스틱 중심), 버튼으로 공격/달리기
 function enableTouch() { if (!input.touchMode) { input.touchMode = true; document.body.classList.add('touch'); } }
 if (matchMedia('(pointer: coarse)').matches) enableTouch();
 function onCanvasTouch(e) {
   enableTouch(); e.preventDefault();
-  const t = e.targetTouches[0];
+  if (e.type === 'touchstart' && input.joyId === null) {
+    const t = e.changedTouches[0];
+    input.joyId = t.identifier; input.ox = input.mx = t.clientX; input.oy = input.my = t.clientY;
+  }
+  let t = null;
+  for (const tt of e.targetTouches) if (tt.identifier === input.joyId) t = tt;
+  if (t) {
+    input.mx = t.clientX; input.my = t.clientY;
+    // 손가락을 멀리 끌면 중심이 따라와서 방향 바꾸기가 쉬움
+    const dx = input.mx - input.ox, dy = input.my - input.oy, d = Math.hypot(dx, dy);
+    if (d > JOY_R * 1.6) { input.ox = input.mx - dx / d * JOY_R * 1.6; input.oy = input.my - dy / d * JOY_R * 1.6; }
+  } else input.joyId = null;
   input.touching = !!t;
-  if (t) { input.mx = t.clientX; input.my = t.clientY; }
+}
+function drawJoystick() {
+  const g = ctx, dx = input.mx - input.ox, dy = input.my - input.oy, d = Math.hypot(dx, dy), k = d > JOY_R ? JOY_R / d : 1;
+  g.fillStyle = 'rgba(255,255,255,.12)'; g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3;
+  g.beginPath(); g.arc(input.ox, input.oy, JOY_R, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.55)';
+  g.beginPath(); g.arc(input.ox + dx * k, input.oy + dy * k, 24, 0, TAU); g.fill();
 }
 cv.addEventListener('touchstart', onCanvasTouch, { passive: false });
 cv.addEventListener('touchmove', onCanvasTouch, { passive: false });
