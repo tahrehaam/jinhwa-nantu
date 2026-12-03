@@ -286,7 +286,7 @@ const ITEMS = {
   meat:  { name: '고기',     desc: '경험치 듬뿍',             dur: 0,  c: '#ff6b8a', w: 16 },
 };
 const BUFFS = ['binoc', 'boots', 'whet'];
-const BARREL_N = 30, BARREL_R = 24;
+const BARREL_N = 12, BARREL_R = 24;
 let barrels = [], items = [], barrelRespawns = [], barrelUid = 0, itemUid = 0;
 function pickItem() {
   let r = Math.random() * Object.values(ITEMS).reduce((a, b) => a + b.w, 0);
@@ -297,7 +297,7 @@ function spawnBarrel() {
   let x = 0, y = 0;
   for (let k = 0; k < 30; k++) {
     x = rand(150, WORLD - 150); y = rand(150, WORLD - 150);
-    if (barrels.every(b => Math.hypot(b.x - x, b.y - y) > 260) && ents.every(e => Math.hypot(e.x - x, e.y - y) > e.r + 120)) break;
+    if (barrels.every(b => Math.hypot(b.x - x, b.y - y) > 600) && ents.every(e => Math.hypot(e.x - x, e.y - y) > e.r + 120)) break;
   }
   const b = { id: ++barrelUid, x, y };
   barrels.push(b);
@@ -312,7 +312,7 @@ function breakBarrel(b) {
   crateFx(b.x, b.y);
   spawnItem(b.x, b.y, pickItem());
   for (let i = 0; i < 3; i++) { const a = rand(0, TAU), s = rand(120, 260); spawnOrb(b.x, b.y, 2, '#a8ff7a', Math.cos(a) * s, Math.sin(a) * s); }
-  barrelRespawns.push({ t: rand(10, 18) });
+  barrelRespawns.push({ t: rand(15, 25) });
   if (mode === 'host') net.ev.push(['b-', b.id, Math.round(b.x), Math.round(b.y)]);
 }
 function spawnItem(x, y, type) {
