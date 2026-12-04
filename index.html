@@ -614,8 +614,7 @@ function stepEnt(e, dt) {
     const t = Math.min(1, e.swingT);
     e.wRel = lerp(SW_A, SW_B, easeSwing(t));
     if (t > 0.1 && t < 0.93) doSwingHits(e, st, prevA, e.ang + e.wRel);
-    // 다 휘두르면 같은 각도(한 바퀴 뺀 값)로 바꿔 두고, 뒤쪽으로 계속 돌아 시작 자리로 돌아감 (정면을 다시 가로지르지 않게)
-    if (e.swingT >= 1) { e.swingT = -1; e.wRel = SW_B - TAU; }
+    if (e.swingT >= 1) e.swingT = -1;   // 다 휘두르면 왔던 길로 시작 자리까지 되돌아감
   } else e.wRel += (REST - e.wRel) * Math.min(1, dt * 12);
 }
 
