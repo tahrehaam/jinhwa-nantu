@@ -332,6 +332,7 @@ function newEnt(name, isBot, xp) {
     xp, lvl: l, maxLvl: l, r: STATS[l].r, swingT: -1, wRel: REST, cdT: 0, hitSet: null,
     alive: true, shield: isBot ? 1.5 : 3, kills: 0, sprint: false, born: now, evoFx: 0, buffs: { binoc: 0, boots: 0, whet: 0 },
     ai: { tx: p.x, ty: p.y, think: rand(0, 0.3), brave: Math.random() < 0.3 ? 2 : Math.random() < 0.6 ? 1 : 0,
+          skill: Math.random() < 0.3 ? 0.4 : Math.random() < 0.7 ? 0.7 : 1, stuck: 0, unstuck: 0, seen: 0, target: null, barrel: null,
           attack: false, sprint: false, mode: 'roam', ang: 0, thr: 0 },
   };
   if (mode === 'host') net.addN.push([e.id, e.name]);
@@ -494,35 +495,90 @@ function deathPop(x, y, r, color) {
 }
 
 // ───────────────────────── 봇 AI ─────────────────────────
-function botThink(e) {
-  const ai = e.ai, reach = e.r + wLen(e);
-  let threat = null, tD = 1e9, tReach = 0, prey = null, pD = 1e9;
-  for (const o of ents) {
-    if (o === e || !o.alive) continue;
-    const d = Math.hypot(o.x - e.x, o.y - e.y); if (d > 650) continue;
-    const oR = o.r + wLen(o) + e.r;
-    if (o.lvl > e.lvl && d < oR + 80 && d < tD) { threat = o; tD = d; tReach = oR; }
-    if (o.shield <= 0 && o.lvl <= e.lvl + ai.brave && d < pD) { prey = o; pD = d; }
-  }
-  ai.attack = false; ai.sprint = false;
-  if (threat) {
-    // 큰 상대가 방금 휘둘러서 쿨타임이면 → 파고들기, 아니면 도망
-    const opening = threat.swingT < 0 && threat.cdT > 0.3;
-    if (opening && ai.brave >= 1 && e.lvl >= threat.lvl - 3) {
-      ai.tx = threat.x; ai.ty = threat.y; ai.sprint = true; ai.mode = 'dash';
-      if (tD < reach + threat.r * 0.6) ai.attack = true;
-      return;
+// 위치 (x,y)에서 각도 a로 갈 때 벽까지 남은 거리
+function wallRoom(x, y, a) {
+  const c = Math.cos(a), sn = Math.sin(a);
+  const tx = c > 1e-6 ? (WORLD - x) / c : c < -1e-6 ? -x / c : 1e9;
+  const ty = sn > 1e-6 ? (WORLD - y) / sn : sn < -1e-6 ? -y / sn : 1e9;
+  return Math.min(tx, ty);
+}
+// 위험한 상대들에게서 멀어지면서, 벽·구석으로 몰리지 않는 방향 (16방향 중 가장 좋은 쪽)
+function escapeDir(e, dangers) {
+  let best = 0, bestS = -1e9;
+  for (let k = 0; k < 16; k++) {
+    const a = k * TAU / 16;
+    // 앞이 트인 쪽을 좋아하고, 벽이 바로 앞이면 크게 감점 → 구석으로 파고들지 않고 벽을 따라 빠져나감
+    const room = wallRoom(e.x, e.y, a);
+    let sc = room >= 300 ? 1.2 : room <= 120 ? -3 : -3 + (room - 120) / 180 * 4.2;
+    for (const o of dangers) {
+      const d = Math.max(60, Math.hypot(o.x - e.x, o.y - e.y)), toward = Math.cos(a - Math.atan2(o.y - e.y, o.x - e.x));
+      sc -= toward * 260 / d;                              // 적에게서 멀어지는 쪽
+      if (toward > 0.85) sc -= 2;                          // 적 쪽으로 곧장 가는 건 피함
     }
-    const a = Math.atan2(e.y - threat.y, e.x - threat.x) + rand(-0.5, 0.5);
-    ai.tx = clamp(e.x + Math.cos(a) * 320, 100, WORLD - 100);
-    ai.ty = clamp(e.y + Math.sin(a) * 320, 100, WORLD - 100);
-    ai.sprint = tD < tReach + 40; ai.mode = 'flee';
+    if (sc > bestS) { bestS = sc; best = a; }
+  }
+  return best;
+}
+// 상대가 움직이는 방향을 조금 앞질러 겨눔 (실력이 높을수록 정확)
+function aimAt(e, o) {
+  const d = Math.hypot(o.x - e.x, o.y - e.y), lead = clamp(d / STATS[e.lvl].spd, 0, 0.45) * e.ai.skill;
+  e.ai.tx = clamp(o.x + (o.vx || 0) * lead, 40, WORLD - 40);
+  e.ai.ty = clamp(o.y + (o.vy || 0) * lead, 40, WORLD - 40);
+}
+function botThink(e, iv) {
+  const ai = e.ai, myReach = e.r + wLen(e);
+  // 끼임 감지: 가려는 곳이 먼데 거의 못 움직였으면 맵 가운데 쪽으로 빠져나옴
+  const moved = Math.hypot(e.x - (ai.lx ?? e.x), e.y - (ai.ly ?? e.y)); ai.lx = e.x; ai.ly = e.y;
+  const wants = Math.hypot(ai.tx - e.x, ai.ty - e.y) > 40 && e.swingT < 0;
+  ai.stuck = wants && moved < 6 ? ai.stuck + iv : 0;
+  if (ai.unstuck > 0) { ai.unstuck -= iv; return; }
+  if (ai.stuck > 0.7) {
+    const a = Math.atan2(WORLD / 2 - e.y, WORLD / 2 - e.x) + rand(-0.9, 0.9);
+    ai.tx = clamp(e.x + Math.cos(a) * 380, 60, WORLD - 60); ai.ty = clamp(e.y + Math.sin(a) * 380, 60, WORLD - 60);
+    ai.unstuck = 1; ai.stuck = 0; ai.mode = 'unstuck'; ai.target = null; ai.barrel = null; ai.sprint = false;
     return;
   }
-  if (prey && pD < 480) {
-    ai.tx = prey.x; ai.ty = prey.y; ai.mode = 'chase';
-    if (pD < reach + prey.r * 0.5) ai.attack = true;
-    else if (pD < reach * 1.8 && Math.random() < 0.35) ai.sprint = true;
+  ai.sprint = false; ai.target = null; ai.barrel = null;
+  let opp = null, oppD = 1e9, prey = null, preyD = 1e9, preyS = 1e9;
+  const dangers = [];
+  for (const o of ents) {
+    if (o === e || !o.alive) continue;
+    const d = Math.hypot(o.x - e.x, o.y - e.y); if (d > 750) continue;
+    const oReach = o.r + wLen(o);
+    if (o.lvl >= e.lvl && d < oReach + e.r + 90) {      // 나를 곧 칠 수 있는 같은 급 이상
+      dangers.push(o);
+      if (d < oppD) { opp = o; oppD = d; }
+    }
+    if (o.shield <= 0 && o.lvl <= e.lvl + ai.brave && d < 520) {
+      const sc = d - (o.lvl < e.lvl ? 90 : 0);             // 약한 상대를 더 좋아함
+      if (sc < preyS) { preyS = sc; prey = o; preyD = d; }
+    }
+  }
+  if (opp) {
+    const oReach = opp.r + wLen(opp), safe = oReach + e.r + 25;
+    const vulnerable = opp.swingT >= 0.6 || (opp.swingT < 0 && opp.cdT > 0.25);   // 방금 휘둘러서 빈틈
+    if (myReach >= oReach - 5 && opp.shield <= 0) {     // 내 무기가 더 길거나 같으면 맞붙음
+      ai.target = opp; ai.mode = 'fight'; aimAt(e, opp);
+      if (oppD < myReach * 0.55) {                       // 너무 붙으면 살짝 물러나 거리를 맞춤
+        const a = Math.atan2(e.y - opp.y, e.x - opp.x);
+        ai.tx = clamp(e.x + Math.cos(a) * 90, 40, WORLD - 40); ai.ty = clamp(e.y + Math.sin(a) * 90, 40, WORLD - 40);
+      }
+      return;
+    }
+    if (vulnerable && opp.shield <= 0 && ai.brave >= 1 && Math.random() < 0.4 + ai.skill * 0.6) {   // 빈틈에 파고들기
+      ai.target = opp; ai.mode = 'dash'; aimAt(e, opp); ai.sprint = oppD > myReach;
+      return;
+    }
+    if (oppD < safe + 70 || dangers.length > 1) {      // 상대 사거리 바로 바깥에서 맴돌며 빈틈을 기다림
+      const a = escapeDir(e, dangers), dist = oppD < safe ? 280 : 130;
+      ai.tx = clamp(e.x + Math.cos(a) * dist, 40, WORLD - 40); ai.ty = clamp(e.y + Math.sin(a) * dist, 40, WORLD - 40);
+      ai.sprint = oppD < safe + 15; ai.mode = 'kite';
+      return;
+    }
+  }
+  if (prey) {
+    ai.target = prey; ai.mode = 'chase'; aimAt(e, prey);
+    if (preyD > myReach * 1.2 && preyD < myReach * 2.4 && Math.random() < 0.3 + ai.skill * 0.4) ai.sprint = true;
     return;
   }
   let bi = null, bid = 450 * 450;
@@ -531,19 +587,33 @@ function botThink(e) {
   let bb = null, bbd = 300 * 300;
   for (const b of barrels) { const d = (b.x - e.x) ** 2 + (b.y - e.y) ** 2; if (d < bbd) { bbd = d; bb = b; } }
   if (bb && (ai.mode === 'barrel' || Math.random() < 0.12)) {
-    ai.tx = bb.x; ai.ty = bb.y; ai.mode = 'barrel';
-    if (Math.sqrt(bbd) < reach + BARREL_R * 0.5) ai.attack = true;
+    ai.tx = bb.x; ai.ty = bb.y; ai.mode = 'barrel'; ai.barrel = bb;
     return;
   }
   let best = null, bs = 1e18;
   for (const o of orbs) {
     const d = (o.x - e.x) ** 2 + (o.y - e.y) ** 2;
-    if (d < 420 * 420) { const s = d / o.v; if (s < bs) { bs = s; best = o; } }
+    if (d < 420 * 420) { const sc = d / o.v; if (sc < bs) { bs = sc; best = o; } }
   }
   if (best) { ai.tx = best.x; ai.ty = best.y; ai.mode = 'orb'; return; }
   if (ai.mode !== 'roam' || Math.hypot(ai.tx - e.x, ai.ty - e.y) < 50) {
-    ai.tx = rand(200, WORLD - 200); ai.ty = rand(200, WORLD - 200); ai.mode = 'roam';
+    ai.tx = rand(300, WORLD - 300); ai.ty = rand(300, WORLD - 300); ai.mode = 'roam';
   }
+}
+// 매 프레임: 겨눈 상대가 사거리·휘두르는 각도 안에 들어오면 (반응 시간만큼 뒤에) 휘두름 → 헛손질이 줄어듦
+function botAttackCheck(e, dt) {
+  const ai = e.ai, reach = e.r + wLen(e);
+  ai.attack = false;
+  if (ai.barrel) {
+    if (barrels.includes(ai.barrel) && Math.hypot(ai.barrel.x - e.x, ai.barrel.y - e.y) < reach + BARREL_R * 0.4) ai.attack = true;
+    return;
+  }
+  const t = ai.target;
+  if (!t || !t.alive || t.shield > 0) { ai.seen = 0; return; }
+  const d = Math.hypot(t.x - e.x, t.y - e.y);
+  const inRange = d < reach + t.r * 0.6 && Math.abs(angDiff(e.ang, Math.atan2(t.y - e.y, t.x - e.x))) < 1.5;
+  ai.seen = inRange ? ai.seen + dt : 0;
+  if (inRange && ai.seen >= 0.04 + (1 - ai.skill) * 0.22) ai.attack = true;
 }
 
 // ───────────────────────── 업데이트 ─────────────────────────
@@ -643,7 +713,10 @@ function update(dt) {
 
   for (const e of ents) {
     if (!e.alive) continue;
-    if (e.isBot && (e.ai.think -= dt) <= 0) { e.ai.think = rand(0.18, 0.32); botThink(e); }
+    if (e.isBot) {
+      if ((e.ai.think -= dt) <= 0) { const iv = rand(0.15, 0.27) * (1.35 - e.ai.skill * 0.45); e.ai.think = iv; botThink(e, iv); }
+      botAttackCheck(e, dt);
+    }
     stepEnt(e, dt);
   }
 
