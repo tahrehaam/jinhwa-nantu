@@ -579,7 +579,7 @@ function botThink(e, iv) {
       dangers.push(o);
       if (d < oppD) { opp = o; oppD = d; }
     }
-    if (o.shield <= 0 && o.lvl <= e.lvl + ai.brave && d < 520) {
+    if (o.shield <= 0 && o.lvl <= e.lvl + ai.brave * 2 + 1 && d < 520) {
       const sc = d - (o.lvl < e.lvl ? 90 : 0);             // 약한 상대를 더 좋아함
       if (sc < preyS) { preyS = sc; prey = o; preyD = d; }
     }
@@ -587,6 +587,10 @@ function botThink(e, iv) {
   if (opp) {
     const oReach = opp.r + wLen(opp), safe = oReach + e.r + 25;
     const vulnerable = opp.swingT >= 0.6 || (opp.swingT < 0 && opp.cdT > 0.25);   // 방금 휘둘러서 빈틈
+    if (opp.shield <= 0 && oppD < myReach + opp.r * 0.6) {   // 내 무기가 닿는 거리면 상대가 커도 반격 (한 대면 누구든 쓰러짐)
+      ai.target = opp; ai.mode = 'fight'; aimAt(e, opp);
+      return;
+    }
     if (myReach >= oReach - 5 && opp.shield <= 0) {     // 내 무기가 더 길거나 같으면 맞붙음
       ai.target = opp; ai.mode = 'fight'; aimAt(e, opp);
       if (oppD < myReach * 0.55) {                       // 너무 붙으면 살짝 물러나 거리를 맞춤
@@ -595,7 +599,7 @@ function botThink(e, iv) {
       }
       return;
     }
-    if (vulnerable && opp.shield <= 0 && ai.brave >= 1 && Math.random() < 0.4 + ai.skill * 0.6) {   // 빈틈에 파고들기
+    if (vulnerable && opp.shield <= 0 && Math.random() < (ai.brave >= 1 ? 0.4 + ai.skill * 0.6 : 0.25)) {   // 빈틈에 파고들기
       ai.target = opp; ai.mode = 'dash'; aimAt(e, opp); ai.sprint = oppD > myReach;
       return;
     }
