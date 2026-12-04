@@ -273,7 +273,7 @@ function sfx(n, v = 1) { if (!muted && SFX[n]) SFX[n](v); }
 
 // ───────────────────────── 게임 상태 ─────────────────────────
 let ents = [], orbs = [], parts = [], texts = [], feed = [], respawns = [], pops = [];
-let hitStop = 0, slowMo = 0, danger = 0;   // 손맛: 잠깐 멈춤, 진화 슬로모션, 위험 신호
+let danger = 0;   // 위험 신호 세기
 let player = null, leader = null, state = 'menu', now = 0, uid = 0;
 let cam = { x: WORLD / 2, y: WORLD / 2, z: 0.8 }, shake = 0;
 let evoPopup = null, deathInfo = null, sprintWarn = 0;
@@ -400,7 +400,7 @@ function addXp(e, v) {
   if (nl > e.lvl) {
     e.lvl = nl; e.maxLvl = Math.max(e.maxLvl, nl); e.evoFx = 1; e.pillar = 1;
     burst(e.x, e.y, FORMS[nl].glow || '#fff6a0', 26, 260);
-    if (e === player) { evoPopup = { t: 2.6, name: FORMS[nl].name, lvl: nl }; sfx('evolve'); if (mode === 'solo') slowMo = 0.5; }
+    if (e === player) { evoPopup = { t: 2.6, name: FORMS[nl].name, lvl: nl }; sfx('evolve'); }
   }
 }
 function kill(v, k) {
@@ -411,7 +411,6 @@ function kill(v, k) {
     if (k === player) {
       texts.push({ x: v.x, y: v.y - v.r, txt: '+' + gain, c: '#ffe066', t: 1.2, s: 26 });
       shake = Math.max(shake, clamp(6 + v.r * 0.12, 6, 16));
-      if (mode === 'solo') hitStop = Math.max(hitStop, 0.06 + Math.min(0.05, v.r * 0.0008));
     }
   }
   const drop = v.xp * 0.3, n = clamp(Math.floor(drop / 6), 4, 26);
@@ -434,7 +433,6 @@ function kill(v, k) {
 }
 function onPlayerDeath(k) {
   sfx('dead'); shake = 16;
-  if (mode === 'solo') hitStop = 0.14;
   finishDeath({ by: k ? k.name : '???', score: Math.floor(player.xp), lvl: player.maxLvl, kills: player.kills, time: now - player.born });
 }
 function finishDeath(info) {
@@ -1686,7 +1684,7 @@ let last = performance.now();
 const perf = { acc: 0, n: 0, slow: 0 };
 function frame(t) {
   const raw = (t - last) / 1000;
-  let dt = Math.min(0.05, raw); last = t; lastFrameAt = performance.now();
+  const dt = Math.min(0.05, raw); last = t; lastFrameAt = performance.now();
   // 1.5초마다 초당 프레임을 재서, 세 번 연속 45 아래면 화질을 한 단계 낮춤 (잠깐 멈칫한 프레임은 빼고 셈)
   if (state === 'play' && !document.hidden && raw > 0 && raw < 0.1) {
     perf.acc += raw; perf.n++;
@@ -1694,10 +1692,6 @@ function frame(t) {
       perf.slow = perf.n / perf.acc < 45 ? perf.slow + 1 : 0; perf.acc = perf.n = 0;
       if (perf.slow >= 3 && quality < 2) { quality++; perf.slow = 0; resize(); }
     }
-  }
-  if (mode === 'solo') {   // 혼자 할 때만: 때린 순간 잠깐 멈춤, 진화할 때 슬로모션
-    if (hitStop > 0) { hitStop -= dt; dt = 0; }
-    else if (slowMo > 0) { slowMo -= dt; dt *= 0.35; }
   }
   update(dt);
   render();
