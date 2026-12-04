@@ -251,7 +251,7 @@ function lvlOf(xp) { let l = 0; for (let i = 1; i <= MAXL; i++) if (xp >= XP_TAB
 const WORLD = 4800;
 const BOT_COUNT = 26;
 const ORB_TARGET = 900;
-const SW_A = -1.75, SW_B = 1.75, REST = -1.05;   // 무기를 쥔 쪽(-100°)에서 반대쪽(+100°) 끝까지 휘두름   // 무기 각도 (몸 방향 기준)
+const SW_A = -1.75, SW_B = 1.75, REST = SW_A;   // 항상 무기 쪽 옆(-100°)에서 반대쪽 옆(+100°)으로 휘두름. 평소엔 시작 자리에 들고 있음
 const easeSwing = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
 const NAMES = ['감자왕', '두부전사', '김밥말이', '냥냥펀치', '고구마', '번개토끼', '졸린곰', '떡볶이', '호떡장인',
@@ -614,8 +614,9 @@ function stepEnt(e, dt) {
     const t = Math.min(1, e.swingT);
     e.wRel = lerp(SW_A, SW_B, easeSwing(t));
     if (t > 0.1 && t < 0.93) doSwingHits(e, st, prevA, e.ang + e.wRel);
-    if (e.swingT >= 1) e.swingT = -1;
-  } else e.wRel += (REST - e.wRel) * Math.min(1, dt * 8);
+    // 다 휘두르면 같은 각도(한 바퀴 뺀 값)로 바꿔 두고, 뒤쪽으로 계속 돌아 시작 자리로 돌아감 (정면을 다시 가로지르지 않게)
+    if (e.swingT >= 1) { e.swingT = -1; e.wRel = SW_B - TAU; }
+  } else e.wRel += (REST - e.wRel) * Math.min(1, dt * 12);
 }
 
 const JOY_R = 55;   // 조이스틱 반경 (이만큼 끌면 최고 속도)
@@ -1696,6 +1697,8 @@ function guestUpdate(dt) {
   for (const e of ents) {
     e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k;
     if (e !== me) e.ang += angDiff(e.ang, e.tAng) * Math.min(1, dt * 15);
+    while (e.tW - e.wRel > Math.PI) e.wRel += TAU;   // 방장 쪽 각도가 한 바퀴 바뀌어도 가까운 쪽으로 따라감
+    while (e.wRel - e.tW > Math.PI) e.wRel -= TAU;
     e.wRel += (e.tW - e.wRel) * Math.min(1, dt * 25);
     if (e.cdT > 0) e.cdT -= dt;
     e.r += (STATS[e.lvl].r - e.r) * Math.min(1, dt * 5);
