@@ -322,6 +322,11 @@ let evoPopup = null, deathInfo = null, sprintWarn = 0;
 let mode = 'solo';
 // 한 판 = 10분. 그동안 쓰러져도 다시 들어갈 수 있고, 시간이 끝나면 결과를 보여 줌
 const MATCH_LEN = 600;
+// 같은 판에서 쓰러지면 쓰러질 때 레벨의 30% 레벨로 다시 시작 (예: Lv.20 → Lv.6). 새 판은 Lv.1부터
+const RESPAWN_KEEP = 0.3;
+const respawnStage = l => Math.max(0, Math.round((l + 1) * RESPAWN_KEEP) - 1);   // l은 0부터 세는 단계
+let respawnLvl = 0;
+const startXp = l => l > 0 ? XP_TABLE[l] + 1 : 0;
 let matchOn = false, matchEnd = 0, matchBest = 0, matchBestLvl = 0, matchKills = 0, guestTimeLeft = -1, guestTimeAt = 0;
 function timeLeft() {
   if (mode === 'guest') return guestTimeLeft < 0 ? -1 : Math.max(0, guestTimeLeft - (performance.now() - guestTimeAt) / 1000);
@@ -477,14 +482,19 @@ function kill(v, k) {
   if (feed.length > 5) feed.pop();
   if (mode === 'host') {
     net.ev.push(['k', k ? k.id : 0, v.id, Math.round(v.x), Math.round(v.y), v.lvl, k ? gain : 0]);
-    if (v.peer) sendTo(v.peer, { t: 'dead', by: k ? k.name : '???', score: Math.floor(v.xp), lvl: v.maxLvl, kills: v.kills, time: now - v.born });
+    if (v.peer) {
+      const back = matchOn ? respawnStage(v.lvl) : 0;
+      net.respawn.set(v.peer, back);
+      sendTo(v.peer, { t: 'dead', by: k ? k.name : '???', score: Math.floor(v.xp), lvl: v.maxLvl, kills: v.kills, time: now - v.born, back });
+    }
   }
   if (v === player) onPlayerDeath(k);
   else if (v.isBot) respawns.push({ t: rand(2, 5) });
 }
 function onPlayerDeath(k) {
   sfx('dead'); shake = 16;
-  finishDeath({ by: k ? k.name : '???', score: Math.floor(player.xp), lvl: player.maxLvl, kills: player.kills, time: now - player.born });
+  respawnLvl = matchOn ? respawnStage(player.lvl) : 0;
+  finishDeath({ by: k ? k.name : '???', score: Math.floor(player.xp), lvl: player.maxLvl, kills: player.kills, time: now - player.born, back: respawnLvl });
 }
 function finishDeath(info) {
   deathInfo = info;
@@ -1455,8 +1465,9 @@ function startGame() {
     else leaveToMenu('방장과 연결이 끊겼어요');
     return;
   }
-  if (!matchOn) { matchOn = true; matchEnd = now + MATCH_LEN; matchBest = 0; matchBestLvl = 0; matchKills = 0; }
-  player = newEnt(myName(), false, 0);
+  if (!matchOn) { matchOn = true; matchEnd = now + MATCH_LEN; matchBest = 0; matchBestLvl = 0; matchKills = 0; respawnLvl = 0; net.respawn.clear(); }
+  player = newEnt(myName(), false, startXp(respawnLvl));
+  respawnLvl = 0;
   ents.push(player);
   cam.x = player.x; cam.y = player.y;
   enterPlay();
@@ -1469,7 +1480,7 @@ function endMatch() {
   // 혼자 하기·방장: 시간 끝 → 순위를 정하고 모두에게 결과를 보냄
   trackMatch();
   if (player && player.alive) matchKills += player.kills;
-  matchOn = false;
+  matchOn = false; respawnLvl = 0; net.respawn.clear();
   const rows = ents.filter(e => e.alive && e !== player).map(e => ({ name: e.name, score: Math.floor(e.xp), me: false, human: !e.isBot }));
   rows.push({ name: player ? player.name : myName(), score: Math.floor(matchBest), me: true, human: true });
   rows.sort((a, b) => b.score - a.score);
@@ -1531,7 +1542,8 @@ function showDead() {
     `<span>최고 진화</span><span>Lv.${d.lvl + 1} ${FORMS[d.lvl].name}</span>` +
     `<span>처치</span><span>${d.kills}명</span>` +
     `<span>버틴 시간</span><span>${m}분 ${s}초</span>` +
-    (timeLeft() >= 0 ? `<span>이번 판 남은 시간</span><span>${fmtTime(timeLeft())}</span>` : '');
+    (timeLeft() >= 0 ? `<span>이번 판 남은 시간</span><span>${fmtTime(timeLeft())}</span>` +
+      `<span>다시 시작</span><span>Lv.${(d.back || 0) + 1} ${FORMS[d.back || 0].name}</span>` : '');
   $('dead').classList.remove('hidden'); $('pad').classList.remove('on');
 }
 $('startBtn').onclick = () => { mode = 'solo'; startGame(); };
@@ -1605,7 +1617,7 @@ holdButton($('btnRun'), 'sprint');
 // ───────────────────────── 같이 하기 (P2P: 방장 브라우저가 게임을 돌림) ─────────────────────────
 const PEER_PREFIX = 'jinhwa-nantu-v1-';
 const MAX_GUESTS = 7;
-const net = { peer: null, conns: new Map(), byPeer: new Map(), host: null, code: '', myId: 0, names: new Map(),
+const net = { peer: null, conns: new Map(), byPeer: new Map(), respawn: new Map(), host: null, code: '', myId: 0, names: new Map(),
   sendT: 0, outT: 0, lastSnap: 0, snapCam: false, joinTimer: 0, humansN: 1,
   addN: [], orbAdd: [], orbRem: [], ev: [] };
 const gEnts = new Map();
@@ -1686,7 +1698,8 @@ function hostData(conn, d) {
       if (net.conns.size >= MAX_GUESTS) { try { conn.send({ t: 'full' }); } catch (e) {} setTimeout(() => conn.close(), 500); return; }
       net.conns.set(conn.peer, conn);
     }
-    const e = newEnt(cleanName(d.name), false, 0);
+    const back = matchOn ? (net.respawn.get(conn.peer) || 0) : 0; net.respawn.delete(conn.peer);
+    const e = newEnt(cleanName(d.name), false, startXp(back));
     e.peer = conn.peer; ents.push(e); net.byPeer.set(conn.peer, e);
     conn.send({ t: 'init', you: e.id, code: net.code, names: ents.map(x => [x.id, x.name]),
       barrels: barrels.map(b => [b.id, Math.round(b.x), Math.round(b.y)]), items: items.map(it => [it.id, Math.round(it.x), Math.round(it.y), it.type, Math.round(it.life)]) });
@@ -1775,7 +1788,7 @@ function guestData(d, fail) {
   } else if (d.t === 'dead') {
     if (mode !== 'guest') return;
     sfx('dead'); shake = 16;
-    finishDeath({ by: cleanName(d.by), score: num(d.score, 0, 1e9), lvl: Math.floor(num(d.lvl, 0, MAXL)), kills: Math.floor(num(d.kills, 0, 1e6)), time: num(d.time, 0, 1e7) });
+    finishDeath({ by: cleanName(d.by), score: num(d.score, 0, 1e9), lvl: Math.floor(num(d.lvl, 0, MAXL)), kills: Math.floor(num(d.kills, 0, 1e6)), time: num(d.time, 0, 1e7), back: Math.floor(num(d.back, 0, MAXL)) });
   } else if (d.t === 'reset') {
     if (mode === 'guest') { orbs = []; barrels = []; items = []; }
   } else if (d.t === 'over') {
