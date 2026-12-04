@@ -1220,12 +1220,10 @@ function render() {
     g.fillStyle = gr; g.fillRect(e.x - w / 2, e.y - hgt, w, hgt);
     const sz = e.r * 4; g.globalAlpha = a; g.drawImage(glowSprite(c), e.x - sz / 2, e.y - sz / 2, sz, sz); g.globalAlpha = 1;
   }
-  // 내 무기가 닿는 범위
+  // 다음 공격까지 남은 시간 (공격 범위 원은 표시하지 않음)
   if (player && player.alive && state === 'play') {
     const stp = STATS[player.lvl], full = stp.swing + stp.cd, left = Math.max(0, player.cdT || 0);
     const ready = left <= 0;
-    g.strokeStyle = ready ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.08)'; g.lineWidth = 2 / z; g.setLineDash([14, 10]);
-    g.beginPath(); g.arc(player.x, player.y, player.r + wLen(player), 0, TAU); g.stroke(); g.setLineDash([]);
     // 다음 공격까지 남은 시간: 몸 둘레의 주황 고리가 차오름
     if (!ready) {
       const R = player.r + 9 / z, prog = 1 - left / full;
