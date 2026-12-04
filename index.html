@@ -100,6 +100,7 @@
 </div>
 
 <script async src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="sprites/manifest.js"></script>
 <script>
 'use strict';
 // ───────────────────────── 기본 설정 ─────────────────────────
@@ -213,6 +214,36 @@ const STATS = FORMS.map((_, l) => {
     spd: l <= 11 ? 250 - l * 8.5 : 156.5 - (l - 11) * 1.2,
     swing: 0.26 + l * 0.009, cd: 0.4 + l * 0.035 };   // 커질수록 휘두른 뒤 기다리는 시간이 계속 늘어남 (사거리가 긴 만큼)
 });
+// ───── Gemini 그림 (동물 머리 + 무기). 다 불러오기 전에는 코드로 그린 모습을 씀 ─────
+const ANIMAL_NAMES = ['햄스터 꼬마', '다람쥐 정찰병', '토끼 검사', '여우 창잡이', '고양이 검사', '너구리 도끼꾼', '수달 작살잡이',
+  '강아지 기사', '오소리 광전사', '늑대 전사', '멧돼지 돌격대', '표범 암살자', '곰 수호자', '독수리 기사', '사자 장군',
+  '코뿔소 중장병', '호랑이 대장', '사슴 기사', '고릴라 투사', '북극곰 장군', '흑표범 그림자', '코끼리 성기사', '백호 장군',
+  '불사조 기사', '은빛 늑대왕', '황금 사자왕', '거북 현자', '구미호', '별빛 신수', '전설의 백호왕'];
+function hexMix(hex, to, p) {
+  const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+  const m = (sh) => Math.round(((a >> sh) & 255) * (1 - p) + ((b >> sh) & 255) * p);
+  return '#' + [16, 8, 0].map(sh => m(sh).toString(16).padStart(2, '0')).join('');
+}
+const SPR_HEAD = [], SPR_WEAP = [];
+FORMS.forEach((f, i) => {
+  f.name = ANIMAL_NAMES[i] || f.name;
+  const info = window.SPRITE_INFO;
+  if (!info) return;
+  const h = info.heads[i];
+  if (h) { f.body = h.color; f.paw = h.paw; f.glow = i >= 20 ? hexMix(h.color, '#ffffff', 0.45) : undefined; }
+  const pad = String(i + 1).padStart(2, '0');
+  const hi = new Image(); hi.src = `sprites/heads/${pad}.png`; SPR_HEAD[i] = hi;
+  const wi = new Image(); wi.src = `sprites/weapons/${pad}.png`; SPR_WEAP[i] = wi;
+  hi.onload = wi.onload = () => { if (SPR_HEAD.every(x => x.complete) && SPR_WEAP.every(x => x.complete)) drawFormStrip(); };
+});
+const readyImg = (im) => im && im.complete && im.naturalWidth > 0 ? im : null;
+// 무기 그림: 손잡이가 아래, 날이 위인 그림을 +90도 돌려서 손(b)에서 무기 끝(tip)까지 정확히 맞춤 → 공격 범위와 똑같은 길이
+function drawWeaponSprite(g, img, f, r, len) {
+  const b = r * 0.45, tip = r + len, L = (tip - b) / 0.9, w = img.naturalWidth * L / img.naturalHeight;
+  if (f.glow && quality < 2) glowDot(g, f.glow, tip - r * 0.25, 0, r * 0.55);
+  g.save(); g.rotate(Math.PI / 2); g.drawImage(img, -w / 2, -tip, w, L); g.restore();
+}
+
 // 숫돌 아이템을 먹으면 무기가 길어짐
 function wLen(e) { const st = STATS[e.lvl]; return st.len * (e.r / st.r) * (e.buffs && e.buffs.whet > 0 ? 1.25 : 1); }
 function lvlOf(xp) { let l = 0; for (let i = 1; i <= MAXL; i++) if (xp >= XP_TABLE[i]) l = i; return l; }
@@ -923,6 +954,19 @@ function drawEntity(g, e, opt = {}) {
       g.beginPath(); g.arc(0, 0, r + len, a0, a1); g.arc(0, 0, r * 0.9, a1, a0, true); g.closePath(); g.fill(); g.restore();
     }
   }
+  const hs = readyImg(SPR_HEAD[e.lvl]);
+  if (hs) {
+    // 무기를 먼저(머리 밑에서 나오게), 그다음 위에서 본 동물 머리
+    if (f.glow && quality < 2) glowDot(g, f.glow, 0, 0, r * 1.3);
+    const ws = readyImg(SPR_WEAP[e.lvl]);
+    g.save(); g.rotate(e.ang + e.wRel);
+    if (ws) drawWeaponSprite(g, ws, f, r, len); else drawWeapon(g, f, r, len);
+    g.restore();
+    g.save(); g.rotate(e.ang - Math.PI / 2);   // 그림의 얼굴(아래쪽)이 바라보는 방향으로
+    const dw = r * 2.5, dh = dw * hs.naturalHeight / hs.naturalWidth;
+    g.drawImage(hs, -dw / 2, -dh / 2, dw, dh);
+    g.restore();
+  } else {
   // 반대 손
   g.save(); g.rotate(e.ang + 0.95); handCircle(g, r * 0.92, 0, r * 0.24, f.body, line); g.restore();
   // 몸
@@ -946,6 +990,7 @@ function drawEntity(g, e, opt = {}) {
   // 무기 + 무기 든 손
   g.save(); g.rotate(e.ang + e.wRel); drawWeapon(g, f, r, len); handCircle(g, r * 0.55, 0, r * 0.25, f.body, line); g.restore();
   if (f.acc === 'crown') drawCrown(g, 0, -r * 0.55, r * 0.75);
+  }
   // 진화 링
   if (e.evoFx > 0) {
     g.strokeStyle = f.glow || '#fff6a0'; g.globalAlpha = Math.max(0, e.evoFx); g.lineWidth = 5;
@@ -955,7 +1000,7 @@ function drawEntity(g, e, opt = {}) {
   g.restore();
   if (opt.noName) return;
   // 이름표
-  const fs = clamp(r * 0.5, 13, 26), ny = e.y - r - (f.acc === 'crown' ? r * 0.55 : 0) - 12;
+  const fs = clamp(r * 0.5, 13, 26), ny = e.y - r * (readyImg(SPR_HEAD[e.lvl]) ? 1.3 : 1) - (!readyImg(SPR_HEAD[e.lvl]) && f.acc === 'crown' ? r * 0.55 : 0) - 12;
   g.font = `800 ${fs}px -apple-system,"Apple SD Gothic Neo",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
   const label = e.name;
   g.lineWidth = fs * 0.28; g.strokeStyle = 'rgba(0,0,0,.65)'; g.lineJoin = 'round';
@@ -1188,7 +1233,7 @@ function drawHUD() {
     g.strokeStyle = fg; g.lineWidth = 4; g.beginPath(); g.arc(W / 2, py, 56, 0, TAU); g.stroke();
     g.drawImage(glowSprite(fg), W / 2 - 56, py - 56, 112, 112);
     g.save(); g.translate(W / 2, py); g.scale(ps, ps);
-    drawEntity(g, { x: 0, y: 0, r: STATS[l].r, lvl: l, ang: -0.6 + Math.sin(now * 2) * 0.15, wRel: REST, swingT: -1, shield: 0, evoFx: 0, name: '' }, { noName: true });
+    drawEntity(g, { x: 0, y: 0, r: STATS[l].r, lvl: l, ang: (readyImg(SPR_HEAD[l]) ? Math.PI / 2 : -0.6) + Math.sin(now * 2) * 0.15, wRel: REST, swingT: -1, shield: 0, evoFx: 0, name: '' }, { noName: true });
     g.restore();
     txt('진화!', W / 2, H * 0.22, 46 * s, '#ffe066', 'center', 900);
     txt(`Lv.${l + 1}  ${evoPopup.name}`, W / 2, H * 0.22 + 46, 24, '#ffffff', 'center', 800);
@@ -1283,7 +1328,7 @@ function drawFormStrip() {
   FORMS.forEach((f, l) => {
     const col = l % cols, row = Math.floor(l / cols);
     const scale = Math.min(0.5, 24 / (STATS[l].r + STATS[l].len * 0.45)), cx = col * cw + cw / 2, cy = row * chh + chh * 0.46;
-    const fake = { x: 0, y: 0, r: STATS[l].r, lvl: l, ang: -0.35, wRel: REST, swingT: -1, shield: 0, evoFx: 0, name: '' };
+    const fake = { x: 0, y: 0, r: STATS[l].r, lvl: l, ang: readyImg(SPR_HEAD[l]) ? Math.PI / 2 : -0.35, wRel: REST, swingT: -1, shield: 0, evoFx: 0, name: '' };
     g.save(); g.translate(cx - 4, cy); g.scale(scale, scale); drawEntity(g, fake, { noName: true }); g.restore();
     g.font = `700 10px ${FONT}`; g.textAlign = 'center'; g.fillStyle = '#d9e7c8';
     g.fillText(`${l + 1}`, cx, row * chh + chh - 4);
