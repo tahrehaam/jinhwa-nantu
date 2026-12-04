@@ -1360,10 +1360,7 @@ function onCanvasTouch(e) {
   let t = null;
   for (const tt of e.targetTouches) if (tt.identifier === input.joyId) t = tt;
   if (t) {
-    input.mx = t.clientX; input.my = t.clientY;
-    // 손가락을 멀리 끌면 중심이 따라와서 방향 바꾸기가 쉬움
-    const dx = input.mx - input.ox, dy = input.my - input.oy, d = Math.hypot(dx, dy);
-    if (d > JOY_R * 1.6) { input.ox = input.mx - dx / d * JOY_R * 1.6; input.oy = input.my - dy / d * JOY_R * 1.6; }
+    input.mx = t.clientX; input.my = t.clientY;   // 조이스틱 중심은 처음 누른 곳에 고정
   } else input.joyId = null;
   input.touching = !!t;
 }
