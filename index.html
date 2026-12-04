@@ -251,7 +251,7 @@ function lvlOf(xp) { let l = 0; for (let i = 1; i <= MAXL; i++) if (xp >= XP_TAB
 const WORLD = 4800;
 const BOT_COUNT = 26;
 const ORB_TARGET = 900;
-const SW_A = -1.75, SW_B = 1.35, REST = -1.05;   // 무기 각도 (몸 방향 기준)
+const SW_A = -1.75, SW_B = 1.75, REST = -1.05;   // 무기를 쥔 쪽(-100°)에서 반대쪽(+100°) 끝까지 휘두름   // 무기 각도 (몸 방향 기준)
 const easeSwing = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
 const NAMES = ['감자왕', '두부전사', '김밥말이', '냥냥펀치', '고구마', '번개토끼', '졸린곰', '떡볶이', '호떡장인',
